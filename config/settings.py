@@ -228,18 +228,30 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
 ]
 
 
+
 # AWS S3 CONFIGURATION
-AWS_ACCESS_KEY_ID = os.getenv('AWS_ACCESS_KEY_ID')
-AWS_SECRET_ACCESS_KEY = os.getenv('AWS_SECRET_ACCESS_KEY')
-AWS_STORAGE_BUCKET_NAME = os.getenv('AWS_STORAGE_BUCKET_NAME')
-AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'us-east-1')
 
+AWS_STORAGE_BUCKET_NAME = os.getenv(
+    'AWS_STORAGE_BUCKET_NAME',
+    'commit-ma3ana-lms-storage-2026'
+)
+
+AWS_S3_REGION_NAME = os.getenv(
+    'AWS_S3_REGION_NAME',
+    'eu-north-1'
+)
+
+# Security
+AWS_DEFAULT_ACL = None
 AWS_S3_FILE_OVERWRITE = False
-AWS_DEFAULT_ACL = 'public-read'
 AWS_S3_VERIFY = True
-AWS_QUERYSTRING_AUTH = False
 
-AWS_S3_CUSTOM_DOMAIN = f'{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com'
+# Private files: use signed URLs
+AWS_QUERYSTRING_AUTH = True
+AWS_QUERYSTRING_EXPIRE = 3600
+
+AWS_S3_SIGNATURE_VERSION = 's3v4'
+
 STORAGES = {
     "default": {
         "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
@@ -248,8 +260,37 @@ STORAGES = {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
 }
-MEDIA_URL = f'http://{AWS_S3_CUSTOM_DOMAIN}/'
 
 # FILE UPLOAD SETTINGS
 DATA_UPLOAD_MAX_MEMORY_SIZE = 262144000
 FILE_UPLOAD_MAX_MEMORY_SIZE = 262144000
+
+
+
+#the old settings for AWS S3 are commented out below. If you want to use AWS S3 for media storage, you can uncomment and configure them accordingly.
+
+# # AWS S3 CONFIGURATION
+# AWS_ACCESS_KEY_ID = os.getenv('AWS_ACCESS_KEY_ID')
+# AWS_SECRET_ACCESS_KEY = os.getenv('AWS_SECRET_ACCESS_KEY')
+# AWS_STORAGE_BUCKET_NAME = os.getenv('AWS_STORAGE_BUCKET_NAME')
+# AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'us-east-1')
+
+# AWS_S3_FILE_OVERWRITE = False
+# AWS_DEFAULT_ACL = 'public-read'
+# AWS_S3_VERIFY = True
+# AWS_QUERYSTRING_AUTH = False
+
+# AWS_S3_CUSTOM_DOMAIN = f'{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com'
+# STORAGES = {
+#     "default": {
+#         "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
+#     },
+#     "staticfiles": {
+#         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+#     },
+# }
+# MEDIA_URL = f'http://{AWS_S3_CUSTOM_DOMAIN}/'
+
+# # FILE UPLOAD SETTINGS
+# DATA_UPLOAD_MAX_MEMORY_SIZE = 262144000
+# FILE_UPLOAD_MAX_MEMORY_SIZE = 262144000
