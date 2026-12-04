@@ -73,6 +73,6 @@ jobs:
         with:
           context: .
           push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:sha-${{ env.SHORT_SHA }}
+          tags: ${{ steps.ecr.outputs.registry != '' && format('{0}/{1}:sha-{2}', steps.ecr.outputs.registry, env.ECR_REPOSITORY, env.SHORT_SHA) || format('{0}:sha-{1}', env.ECR_REPOSITORY, env.SHORT_SHA) }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
