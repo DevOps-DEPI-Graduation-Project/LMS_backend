@@ -233,12 +233,17 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
 
 AWS_STORAGE_BUCKET_NAME = os.getenv(
     'AWS_STORAGE_BUCKET_NAME',
-    'commit-ma3ana-lms-storage-2026'
+    'commit-ma3ana-lms-storage-2026-v3'
 )
 
 AWS_S3_REGION_NAME = os.getenv(
     'AWS_S3_REGION_NAME',
     'eu-north-1'
+)
+
+AWS_S3_ENDPOINT_URL = os.getenv(
+    'AWS_S3_ENDPOINT_URL',
+    'https://s3.eu-north-1.amazonaws.com'
 )
 
 # Security
