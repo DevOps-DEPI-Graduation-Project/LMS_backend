@@ -37,6 +37,8 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost:3000',
     'http://127.0.0.1:3000',
 ]
+# Extra trusted origins from the environment (e.g. the ALB URL in Kubernetes)
+CSRF_TRUSTED_ORIGINS += [o.strip() for o in os.getenv('CSRF_EXTRA_ORIGINS', '').split(',') if o.strip()]
 
 
 # Application definition

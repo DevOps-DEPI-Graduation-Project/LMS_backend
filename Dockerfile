@@ -15,6 +15,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Whitenoise manifest storage needs collected static files baked into the image.
+# Dummy values only satisfy settings.py at build time; real ones come from the cluster.
+RUN secret_key=build-only EMAIL_USE_TLS=False python manage.py collectstatic --noinput
+
 EXPOSE 8000
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "3", "config.wsgi:application"]
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "600", "config.wsgi:application"]
