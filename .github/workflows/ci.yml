@@ -78,3 +78,42 @@ jobs:
           tags: ${{ steps.ecr.outputs.registry != '' && format('{0}/{1}:sha-{2}', steps.ecr.outputs.registry, env.ECR_REPOSITORY, env.SHORT_SHA) || format('{0}:sha-{1}', env.ECR_REPOSITORY, env.SHORT_SHA) }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Set up kubectl
+        if: vars.ENABLE_ECR_PUBLISH == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: azure/setup-kubectl@v4
+
+      - name: Deploy backend to EKS
+        if: vars.ENABLE_ECR_PUBLISH == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:sha-${{ env.SHORT_SHA }}
+        run: |
+          aws eks update-kubeconfig --name lms-dev-eks --region "$AWS_REGION"
+          JOB="backend-migrate-$SHORT_SHA"
+          kubectl -n lms-dev delete job "$JOB" --ignore-not-found
+          cat <<EOF | kubectl apply -f -
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: $JOB
+            namespace: lms-dev
+          spec:
+            backoffLimit: 3
+            ttlSecondsAfterFinished: 3600
+            template:
+              spec:
+                restartPolicy: Never
+                serviceAccountName: backend
+                containers:
+                  - name: migrate
+                    image: $IMAGE
+                    command: ["python", "manage.py", "migrate", "--noinput"]
+                    envFrom:
+                      - configMapRef:
+                          name: backend-config
+                      - secretRef:
+                          name: backend-env
+          EOF
+          kubectl -n lms-dev wait --for=condition=complete "job/$JOB" --timeout=10m
+          kubectl -n lms-dev set image deployment/backend backend="$IMAGE"
+          kubectl -n lms-dev rollout status deployment/backend --timeout=10m
