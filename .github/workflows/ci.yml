@@ -80,7 +80,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Set up kubectl
-        if: vars.ENABLE_EKS_DEPLOY == 'true' && vars.ENABLE_EKS_DEPLOY == 'true' && vars.ENABLE_ECR_PUBLISH == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: vars.ENABLE_EKS_DEPLOY == 'true' && vars.ENABLE_ECR_PUBLISH == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: azure/setup-kubectl@v4
 
       - name: Deploy backend to EKS
