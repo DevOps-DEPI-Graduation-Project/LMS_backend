@@ -28,7 +28,17 @@ SECRET_KEY = config('secret_key')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=False, cast=bool)
 
-ALLOWED_HOSTS = ['.elasticbeanstalk.com', '*', 'localhost', '127.0.0.1', 'main.djki9wihhmxoy.amplifyapp.com']
+# The dev ALB hostname is created at bootstrap time; permit ELB hostnames,
+# but never use "*" because it disables Django's Host-header protection.
+ALLOWED_HOSTS = [
+    '.elasticbeanstalk.com',
+    '.elb.amazonaws.com',
+    'localhost',
+    '127.0.0.1',
+    'main.djki9wihhmxoy.amplifyapp.com',
+    'commit-ma3ana.com',
+    'www.commit-ma3ana.com',
+]
 
 CSRF_TRUSTED_ORIGINS = [
     'https://main.djki9wihhmxoy.amplifyapp.com',
@@ -37,9 +47,12 @@ CSRF_TRUSTED_ORIGINS = [
     'http://localhost:3000',
     'http://127.0.0.1:3000',
 ]
-# Extra trusted origins from the environment (e.g. the ALB URL in Kubernetes)
-CSRF_TRUSTED_ORIGINS += [o.strip() for o in os.getenv('CSRF_EXTRA_ORIGINS', '').split(',') if o.strip()]
-
+# Extra trusted origins from the environment (e.g. the ALB URL in Kubernetes).
+CSRF_TRUSTED_ORIGINS += [
+    origin.strip()
+    for origin in os.getenv('CSRF_EXTRA_ORIGINS', '').split(',')
+    if origin.strip()
+]
 
 # Application definition
 
@@ -66,14 +79,12 @@ INSTALLED_APPS = [
 ]
 
 REST_FRAMEWORK = {
-        'DEFAULT_AUTHENTICATION_CLASSES': [
+    'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework_simplejwt.authentication.JWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
-    "EXCEPTION_HANDLER": "utils.exception_handler.custom_exception_handler"
-
+    "EXCEPTION_HANDLER": "utils.exception_handler.custom_exception_handler",
 }
-
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(days=1),
@@ -117,37 +128,27 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
-
 # Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
-
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
         'NAME': os.getenv('DB_NAME'),
         'USER': os.getenv('DB_USER'),
         'PASSWORD': os.getenv('DB_PASSWORD'),
-        'HOST': os.getenv('DB_HOST','database-1.ci7q0qocups7.us-east-1.rds.amazonaws.com'),
+        'HOST': os.getenv('DB_HOST', 'database-1.ci7q0qocups7.us-east-1.rds.amazonaws.com'),
         'PORT': os.getenv('DB_PORT'),
     }
 }
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-
 EMAIL_HOST = os.environ.get('EMAIL_HOST')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
 EMAIL_USE_TLS = config('EMAIL_USE_TLS', cast=bool)
-
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL')
 
-
-
 # Password validation
-# https://docs.djangoproject.com/en/6.0/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -163,29 +164,17 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-
 # Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
-
 LANGUAGE_CODE = 'en-us'
-
 TIME_ZONE = 'UTC'
-
 USE_I18N = True
-
 USE_TZ = True
 
-
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
-
+# Static files
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
-# MEDIA_URL and MEDIA_ROOT are handled by S3 below
-# MEDIA_ROOT = BASE_DIR / 'media'
-
-
+# MEDIA_URL and MEDIA_ROOT are handled by S3.
 SWAGGER_SETTINGS = {
     'USE_SESSION_AUTH': False,
     'SECURITY_DEFINITIONS': {
@@ -202,21 +191,25 @@ SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-# CORS
-CORS_ALLOW_ALL_ORIGINS = True
-CORS_ORIGIN_ALLOW_ALL = True
+# Web clients share the ALB origin with the API. Keep cross-origin access
+# explicit; the native Flutter app is not subject to browser CORS enforcement.
+CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
-
 CORS_ALLOWED_ORIGINS = [
     'https://main.djki9wihhmxoy.amplifyapp.com',
     'https://commit-ma3ana.com',
     'https://www.commit-ma3ana.com',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
-    
+]
+CORS_ALLOWED_ORIGINS += [
+    origin.strip()
+    for origin in os.getenv('CORS_EXTRA_ORIGINS', '').split(',')
+    if origin.strip()
 ]
 
 from corsheaders.defaults import default_headers
+
 CORS_ALLOW_HEADERS = list(default_headers) + [
     'accept',
     'accept-encoding',
@@ -229,34 +222,22 @@ CORS_ALLOW_HEADERS = list(default_headers) + [
     'x-requested-with',
 ]
 
-
-
 # AWS S3 CONFIGURATION
-
 AWS_STORAGE_BUCKET_NAME = os.getenv(
     'AWS_STORAGE_BUCKET_NAME',
     'commit-ma3ana-lms-storage-2026-v3'
 )
-
-AWS_S3_REGION_NAME = os.getenv(
-    'AWS_S3_REGION_NAME',
-    'eu-north-1'
-)
-
+AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'eu-north-1')
 AWS_S3_ENDPOINT_URL = os.getenv(
     'AWS_S3_ENDPOINT_URL',
     'https://s3.eu-north-1.amazonaws.com'
 )
 
-# Security
 AWS_DEFAULT_ACL = None
 AWS_S3_FILE_OVERWRITE = False
 AWS_S3_VERIFY = True
-
-# Private files: use signed URLs
 AWS_QUERYSTRING_AUTH = True
 AWS_QUERYSTRING_EXPIRE = 3600
-
 AWS_S3_SIGNATURE_VERSION = 's3v4'
 
 STORAGES = {
@@ -268,36 +249,5 @@ STORAGES = {
     },
 }
 
-# FILE UPLOAD SETTINGS
 DATA_UPLOAD_MAX_MEMORY_SIZE = 262144000
 FILE_UPLOAD_MAX_MEMORY_SIZE = 262144000
-
-
-
-#the old settings for AWS S3 are commented out below. If you want to use AWS S3 for media storage, you can uncomment and configure them accordingly.
-
-# # AWS S3 CONFIGURATION
-# AWS_ACCESS_KEY_ID = os.getenv('AWS_ACCESS_KEY_ID')
-# AWS_SECRET_ACCESS_KEY = os.getenv('AWS_SECRET_ACCESS_KEY')
-# AWS_STORAGE_BUCKET_NAME = os.getenv('AWS_STORAGE_BUCKET_NAME')
-# AWS_S3_REGION_NAME = os.getenv('AWS_S3_REGION_NAME', 'us-east-1')
-
-# AWS_S3_FILE_OVERWRITE = False
-# AWS_DEFAULT_ACL = 'public-read'
-# AWS_S3_VERIFY = True
-# AWS_QUERYSTRING_AUTH = False
-
-# AWS_S3_CUSTOM_DOMAIN = f'{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com'
-# STORAGES = {
-#     "default": {
-#         "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
-#     },
-#     "staticfiles": {
-#         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-#     },
-# }
-# MEDIA_URL = f'http://{AWS_S3_CUSTOM_DOMAIN}/'
-
-# # FILE UPLOAD SETTINGS
-# DATA_UPLOAD_MAX_MEMORY_SIZE = 262144000
-# FILE_UPLOAD_MAX_MEMORY_SIZE = 262144000
