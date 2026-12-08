@@ -41,7 +41,22 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_ECR_PUBLISH_AFTER_INFRA == 'true'
         uses: aws-actions/amazon-ecr-login@v2
 
+      - name: Check whether this commit image already exists in ECR
+        id: image_check
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_ECR_PUBLISH_AFTER_INFRA == 'true'
+        run: |
+          if aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="sha-${GITHUB_SHA}" \
+            --region "$AWS_REGION" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Image tag already exists; reusing the immutable image."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build image and publish when enabled
+        if: steps.image_check.outputs.exists != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
