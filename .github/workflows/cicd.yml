@@ -1,0 +1,110 @@
+name: Backend CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: eu-north-1
+  AWS_ACCOUNT_ID: "110844250998"
+  ECR_REPOSITORY: lms-backend
+  EKS_CLUSTER_NAME: lms-dev-eks
+  AWS_ROLE_ARN: arn:aws:iam::110844250998:role/lms-github-backend
+
+jobs:
+  build:
+    name: Validate and build backend image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image and publish when enabled
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_ECR_PUBLISH_AFTER_INFRA == 'true' }}
+          tags: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+
+      - name: Configure AWS credentials
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_ECR_PUBLISH_AFTER_INFRA == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-LMSBackend
+
+      - name: Log in to Amazon ECR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_ECR_PUBLISH_AFTER_INFRA == 'true'
+        uses: aws-actions/amazon-ecr-login@v2
+
+  deploy:
+    name: Deploy backend to EKS
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ENABLE_ECR_PUBLISH_AFTER_INFRA == 'true' && vars.ENABLE_EKS_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActions-LMSBackendDeploy
+
+      - name: Configure kubectl
+        run: |
+          aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+
+      - name: Run database migrations
+        env:
+          IMAGE: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+        run: |
+          JOB="backend-migrate-${GITHUB_SHA::7}"
+          kubectl -n lms-dev delete job "$JOB" --ignore-not-found
+          cat <<EOF | kubectl apply -f -
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: $JOB
+            namespace: lms-dev
+          spec:
+            backoffLimit: 3
+            ttlSecondsAfterFinished: 3600
+            template:
+              spec:
+                restartPolicy: Never
+                serviceAccountName: backend
+                containers:
+                  - name: migrate
+                    image: $IMAGE
+                    command: ["python", "manage.py", "migrate", "--noinput"]
+                    envFrom:
+                      - configMapRef:
+                          name: backend-config
+                      - secretRef:
+                          name: backend-env
+          EOF
+          kubectl -n lms-dev wait --for=condition=complete "job/$JOB" --timeout=10m
+
+      - name: Roll out backend
+        env:
+          IMAGE: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+        run: |
+          kubectl -n lms-dev set image deployment/backend backend="$IMAGE"
+          kubectl -n lms-dev rollout status deployment/backend --timeout=10m
